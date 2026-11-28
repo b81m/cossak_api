@@ -18,12 +18,18 @@ import java.util.function.Function;
 @Service
 public class JwtService {
 
-    @Value("${jwt.expiration}")
-    private long jwtExpiration;
+    private final long jwtExpiration;
+    private final Key signingKey;
 
-    @Value("${jwt.secret}")
-    private String secretKey;
-
+    public JwtService(@Value("${jwt.expiration}") long jwtExpiration,
+                      @Value("${jwt.secret}") String secretKey) {
+        this.jwtExpiration = jwtExpiration;
+        try {
+            this.signingKey = Keys.hmacShaKeyFor(Decoders.BASE64.decode(secretKey));
+        } catch (RuntimeException exception) {
+            throw new IllegalArgumentException("JWT_SECRET must be a Base64-encoded key of at least 32 bytes");
+        }
+    }
 
     public String generateToken(String username) {
         Map<String, Object> claims = new HashMap<>();
@@ -36,13 +42,8 @@ public class JwtService {
                 .setSubject(username)
                 .setIssuedAt(new Date(System.currentTimeMillis()))
                 .setExpiration(new Date(System.currentTimeMillis()+jwtExpiration))
-                .signWith(getKey(), SignatureAlgorithm.HS256).compact();
+                .signWith(signingKey, SignatureAlgorithm.HS256).compact();
 
-    }
-
-    private Key getKey() {
-        byte[] keyBytes = Decoders.BASE64.decode(secretKey);
-        return Keys.hmacShaKeyFor(keyBytes);
     }
 
     public String extractUserName(String token) {
@@ -56,7 +57,7 @@ public class JwtService {
 
     private Claims extractAllClaims(String token) {
         return Jwts.parserBuilder()
-                .setSigningKey(getKey())
+                .setSigningKey(signingKey)
                 .build().parseClaimsJws(token).getBody();
     }
 
